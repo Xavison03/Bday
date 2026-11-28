@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { sfx, bgm, audio } from './sound'
 
 /* ------------------------------------------------------------------ */
 /*  EDIT YOUR WORDS HERE                                               */
@@ -68,7 +69,10 @@ function useStardust() {
       last = now
       spawn(e.clientX, e.clientY, 1, 14, false)
     }
-    const down = e => spawn(e.clientX, e.clientY, 9, 60, true)
+    const down = e => {
+      sfx.tap() // 🔊 sparkle on every tap
+      spawn(e.clientX, e.clientY, 9, 60, true)
+    }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerdown', down)
     return () => {
@@ -115,6 +119,7 @@ function Confetti({ fireRef }) {
       else { raf = 0; ctx.clearRect(0, 0, w, h) }
     }
     fireRef.current = (x, y, count = 90, power = 1) => {
+      sfx.confetti(count) // 🔊 party popper
       for (let i = 0; i < count; i++) {
         const a = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.15
         const sp = (4 + Math.random() * 9) * power
@@ -164,6 +169,7 @@ function Fireworks({ launchRef }) {
     window.addEventListener('resize', resize)
     const colors = ['#ffdf8b', '#ff8bc7', '#8be9ff', '#c6a0ff', '#a7ffcb', '#fff4e6', '#ff9d78']
     const burst = (x, y, color, power = 1) => {
+      sfx.boom(power) // 🔊 firework boom
       const count = 75 + Math.floor(Math.random() * 55)
       for (let i = 0; i < count; i++) {
         const angle = Math.PI * 2 * i / count + Math.random() * 0.12
@@ -183,6 +189,7 @@ function Fireworks({ launchRef }) {
       }
     }
     const launch = (tx, ty) => {
+      sfx.launch() // 🔊 rocket whistle
       const x = tx != null ? tx + (Math.random() - 0.5) * 40 : width * (0.12 + Math.random() * 0.76)
       const targetY = ty != null ? ty : height * (0.12 + Math.random() * 0.48)
       const frames = Math.max(20, (height - targetY) / 7)
@@ -321,6 +328,7 @@ function CakeScene({ onNext }) {
       if (m.ctx.state !== 'closed') m.ctx.close().catch(() => { })
     }
 
+    bgm.duck(false) // 🔊 bring the music back
     setMicState('off')
   }
 
@@ -352,6 +360,7 @@ function CakeScene({ onNext }) {
         t0: performance.now()
       }
 
+      bgm.duck(true) // 🔊 quiet the music so it can't trigger the mic
       setMicState('on')
     } catch (err) {
       setMicState('denied')
@@ -404,6 +413,9 @@ function CakeScene({ onNext }) {
       strength += (target - strength) *
         Math.min(1, dt * (target > strength ? 8 : 3.5))
 
+      // 🔊 wind sound only for the button (not the mic, to avoid feedback)
+      sfx.breath(hold ? strength : 0)
+
       if (strength > 0.3) {
         acc += strength * dt
       } else {
@@ -416,6 +428,7 @@ function CakeScene({ onNext }) {
         if (litRef.current[ci] && acc > 0.28 + k * 0.24) {
           litRef.current[ci] = false
           changed = true
+          sfx.candleOut() // 🔊 puff
         }
       })
 
@@ -423,6 +436,8 @@ function CakeScene({ onNext }) {
         setLit([...litRef.current])
 
         if (!litRef.current.some(Boolean)) {
+          sfx.breath(0)
+          sfx.wishDone() // 🔊 magical wish chime
           stage.style.setProperty('--blow', '0')
           stopMic()
 
@@ -445,6 +460,8 @@ function CakeScene({ onNext }) {
 
   useEffect(() => () => {
     timers.current.forEach(clearTimeout)
+    sfx.breath(0)
+    bgm.duck(false)
 
     const m = micRef.current
 
@@ -704,22 +721,33 @@ const BALLOONS = [
 export default function App() {
   const [scene, setScene] = useState('welcome')
   const [unlocked, setUnlocked] = useState(false)
-const [pass, setPass] = useState('')
-const [wrong, setWrong] = useState(false)
+  const [pass, setPass] = useState('')
+  const [wrong, setWrong] = useState(false)
+  const [muted, setMuted] = useState(false)
 
-const handleLogin = e => {
-  e.preventDefault()
-  if (pass.trim() === '29112004') {
-    if (confettiRef.current) {
-      confettiRef.current(window.innerWidth / 2, window.innerHeight * 0.45, 90, 1)
-    }
-    setUnlocked(true)
-  } else {
-    setWrong(true)
-    setPass('')
-    timers.current.push(setTimeout(() => setWrong(false), 600))
+  const toggleSound = () => {
+    const m = !muted
+    audio.setMuted(m)
+    setMuted(m)
   }
-}
+
+  const handleLogin = e => {
+    e.preventDefault()
+    if (pass.trim() === '29112004') {
+      sfx.unlock()  // 🔊 unlock chime
+      bgm.start()   // 🎵 background music starts here (needs this tap to be allowed)
+      if (confettiRef.current) {
+        confettiRef.current(window.innerWidth / 2, window.innerHeight * 0.45, 90, 1)
+      }
+      setUnlocked(true)
+    } else {
+      sfx.wrong()
+      setWrong(true)
+      setPass('')
+      timers.current.push(setTimeout(() => setWrong(false), 600))
+    }
+  }
+
   const [hopeIndex, setHopeIndex] = useState(0)
   const [hopeDone, setHopeDone] = useState(false)
   const [letterStage, setLetterStage] = useState('closed') // closed | opening | read
@@ -728,10 +756,11 @@ const handleLogin = e => {
   const [openCard, setOpenCard] = useState(null)
   const [spinning, setSpinning] = useState(null)
   const [seen, setSeen] = useState({})
-  const closeCard = () => setOpenCard(null)
+  const closeCard = () => { sfx.click(); setOpenCard(null) }
 
   const revealCard = (i, e) => {
     if (spinning !== null) return
+    sfx.whoosh()
     const r = e.currentTarget.getBoundingClientRect()
     setSpinning(i)
     if (confettiRef.current) confettiRef.current(r.left + r.width / 2, r.top + r.height / 2, 40, 0.7)
@@ -739,6 +768,7 @@ const handleLogin = e => {
       setSpinning(null)
       setOpenCard(i)
       setSeen(s => ({ ...s, [i]: true }))
+      sfx.chime()
       if (confettiRef.current) confettiRef.current(window.innerWidth / 2, window.innerHeight * 0.55, 120, 1.2)
     }, 650))
   }
@@ -755,8 +785,8 @@ const handleLogin = e => {
   const wishRef = useRef(null)
   const timers = useRef([])
 
-  const next = () => setScene(s => scenes[Math.min(scenes.indexOf(s) + 1, scenes.length - 1)])
-  const back = () => setScene(s => scenes[Math.max(scenes.indexOf(s) - 1, 0)])
+  const next = () => { sfx.whoosh(); setScene(s => scenes[Math.min(scenes.indexOf(s) + 1, scenes.length - 1)]) }
+  const back = () => { sfx.whoosh(); setScene(s => scenes[Math.max(scenes.indexOf(s) - 1, 0)]) }
   useEffect(() => () => timers.current.forEach(clearTimeout), [])
 
   // Hope messages: gentle, slow, and you can steer them yourself.
@@ -771,6 +801,7 @@ const handleLogin = e => {
 
   useEffect(() => {
     if (scene !== 'hope') return
+    sfx.fall() // 🔊 a wish falling from a star
     const last = hopeIndex === hopes.length - 1
     const advance = setTimeout(() => {
       if (last) setHopeDone(true)
@@ -778,12 +809,18 @@ const handleLogin = e => {
     }, last ? 7500 : HOPE_MS)
 
     const puff = setTimeout(() => {
+      sfx.star() // 🔊 the wish lands
       if (!wishRef.current || !confettiRef.current) return
       const r = wishRef.current.getBoundingClientRect()
       confettiRef.current(r.left + r.width / 2, r.top + 10, 30, 0.6)
     }, 2000)
     return () => { clearTimeout(advance); clearTimeout(puff) }
   }, [scene, hopeIndex])
+
+  // all wishes delivered
+  useEffect(() => {
+    if (hopeDone) sfx.wishDone()
+  }, [hopeDone])
 
   useEffect(() => {
     if (!letterModal) return
@@ -794,11 +831,13 @@ const handleLogin = e => {
 
   const openLetter = () => {
     if (letterStage !== 'closed') return
+    sfx.envelope()
     setLetterStage('opening')
     timers.current.push(setTimeout(() => setLetterStage('read'), 1700))
   }
 
   const popBalloon = (i, e) => {
+    sfx.balloon()
     const r = e.currentTarget.getBoundingClientRect()
     if (confettiRef.current) confettiRef.current(r.left + r.width / 2, r.top + r.height / 2, 60, 0.9)
     setPopped(s => ({ ...s, [i]: true }))
@@ -828,158 +867,167 @@ const handleLogin = e => {
     <div className="ambient-glow" />
     <div className="stardust" ref={dustRef} aria-hidden="true" />
     <header className="topline"><span>{'✦'} A LITTLE UNIVERSE</span><span>29 · 11 · 2026</span></header>
-{!unlocked ? (
-  <section className="scene-content lock-scene">
-    <div className="moon">{'☾'}</div>
-    <p className="eyebrow reveal">A LITTLE SOMETHING, JUST FOR YOU</p>
-    <h1 className="hero-title reveal delay-1">Enter the passkey<br /><em>to open your universe.</em></h1>
-    <form className={`lock-form ${wrong ? 'shake' : ''}`} onSubmit={handleLogin}>
-      <input
-        type="password"
-        inputMode="numeric"
-        maxLength={8}
-        placeholder="DDMMYYYY"
-        aria-label="Enter password"
-        value={pass}
-        onChange={e => setPass(e.target.value)}
-        autoFocus
-      />
-      <button type="submit" className="primary">Unlock <span>{'↗'}</span></button>
-    </form>
-    {wrong && <p className="status lock-error">That passkey didn't match — try again.</p>}
-  </section>
-) : (
-  <>
-    {scene === 'welcome' && <section className="scene-content welcome">
-      <div className="moon">{'☾'}</div>
-      <p className="eyebrow reveal">A LITTLE SOMETHING, JUST FOR YOU</p>
-      <h1 className="hero-title reveal delay-1">Some days deserve<br /><em>their own universe.</em></h1>
-      <p className="subcopy reveal delay-2">And today, this little universe is all yours, Uma.</p>
-      <button className="primary reveal delay-3" onClick={next}>Step into your day <span>{'↗'}</span></button>
-      <div className="hint">MOVE YOUR CURSOR {'·'} TAP THE SKY {'·'} TAKE YOUR TIME</div>
-    </section>}
 
-    {scene === 'cake' && <CakeScene onNext={next} />}
+    {unlocked && (
+      <button className="sound-toggle" onClick={toggleSound} aria-label={muted ? 'Unmute sound' : 'Mute sound'}>
+        {muted ? '🔇' : '🔊'}
+      </button>
+    )}
 
-    {scene === 'little-things' && <section className="scene-content wide">
-      <p className="eyebrow">A FEW THINGS WORTH CELEBRATING</p><h2>The little things make <em>you, you.</em></h2>
-      <div className="compliment-grid">{compliments.map((c, i) => (
-        <button
-          key={c[0]}
-          className={`compliment gift ${spinning === i ? 'spinning' : ''} ${seen[i] ? 'seen' : ''}`}
-          style={{ animationDelay: `${i * 0.16}s` }}
-          aria-label={`Reveal: ${c[0]}`}
-          onClick={e => revealCard(i, e)}
-          onPointerMove={tiltMove}
-          onPointerLeave={tiltLeave}
-        >
-          <span className="gift-inner">
-            <span className="sparkle-icon">{['✧', '♡', '☼', '✿'][i]}</span>
-            <h3>{c[0]}</h3>
-            <small className="reveal-hint">{seen[i] ? 'Tap to read again' : 'Tap to reveal ✦'}</small>
-          </span>
-        </button>
-      ))}</div>
-      <button className="primary" onClick={next}>A little more hope <span>{'→'}</span></button>
+    {!unlocked ? (
+      <section className="scene-content lock-scene">
+        <div className="moon">{'☾'}</div>
+        <p className="eyebrow reveal">A LITTLE SOMETHING, JUST FOR YOU</p>
+        <h1 className="hero-title reveal delay-1">Enter the passkey<br /><em>to open your universe.</em></h1>
+        <form className={`lock-form ${wrong ? 'shake' : ''}`} onSubmit={handleLogin}>
+          <input
+            type="password"
+            inputMode="numeric"
+            maxLength={8}
+            placeholder="DDMMYYYY"
+            aria-label="Enter password"
+            value={pass}
+            onChange={e => setPass(e.target.value)}
+            autoFocus
+          />
+          <button type="submit" className="primary">Unlock <span>{'↗'}</span></button>
+        </form>
+        {wrong && <p className="status lock-error">That passkey didn't match — try again.</p>}
+      </section>
+    ) : (
+      <>
+        {scene === 'welcome' && <section className="scene-content welcome">
+          <div className="moon">{'☾'}</div>
+          <p className="eyebrow reveal">A LITTLE SOMETHING, JUST FOR YOU</p>
+          <h1 className="hero-title reveal delay-1">Some days deserve<br /><em>their own universe.</em></h1>
+          <p className="subcopy reveal delay-2">And today, this little universe is all yours, Uma.</p>
+          <button className="primary reveal delay-3" onClick={next}>Step into your day <span>{'↗'}</span></button>
+          <div className="hint">MOVE YOUR CURSOR {'·'} TAP THE SKY {'·'} TAKE YOUR TIME</div>
+        </section>}
 
-      {openCard !== null && <div className="reveal-modal" onClick={closeCard}>
-        <div className="reveal-card" role="dialog" aria-modal="true" aria-label={compliments[openCard][0]} onClick={e => e.stopPropagation()}>
-          <div className="orbit" aria-hidden="true">
-            {Array.from({ length: 8 }, (_, k) => <i key={k} style={{ '--k': k }}>✦</i>)}
+        {scene === 'cake' && <CakeScene onNext={next} />}
+
+        {scene === 'little-things' && <section className="scene-content wide">
+          <p className="eyebrow">A FEW THINGS WORTH CELEBRATING</p><h2>The little things make <em>you, you.</em></h2>
+          <div className="compliment-grid">{compliments.map((c, i) => (
+            <button
+              key={c[0]}
+              className={`compliment gift ${spinning === i ? 'spinning' : ''} ${seen[i] ? 'seen' : ''}`}
+              style={{ animationDelay: `${i * 0.16}s` }}
+              aria-label={`Reveal: ${c[0]}`}
+              onClick={e => revealCard(i, e)}
+              onPointerMove={tiltMove}
+              onPointerLeave={tiltLeave}
+            >
+              <span className="gift-inner">
+                <span className="sparkle-icon">{['✧', '♡', '☼', '✿'][i]}</span>
+                <h3>{c[0]}</h3>
+                <small className="reveal-hint">{seen[i] ? 'Tap to read again' : 'Tap to reveal ✦'}</small>
+              </span>
+            </button>
+          ))}</div>
+          <button className="primary" onClick={next}>A little more hope <span>{'→'}</span></button>
+
+          {openCard !== null && <div className="reveal-modal" onClick={closeCard}>
+            <div className="reveal-card" role="dialog" aria-modal="true" aria-label={compliments[openCard][0]} onClick={e => e.stopPropagation()}>
+              <div className="orbit" aria-hidden="true">
+                {Array.from({ length: 8 }, (_, k) => <i key={k} style={{ '--k': k }}>✦</i>)}
+              </div>
+              <div className="sparkle-icon big">{['✧', '♡', '☼', '✿'][openCard]}</div>
+              <h3>{compliments[openCard][0]}</h3>
+              <p>{compliments[openCard][1]}</p>
+              <button className="primary" onClick={closeCard}>Keep this {'♡'}</button>
+            </div>
+          </div>}
+
+          <Confetti fireRef={confettiRef} />
+        </section>}
+
+
+        {scene === 'hope' && <section className="scene-content hope-scene">
+          <p className="eyebrow">WISHES FOR YOU</p>
+          <h2>Here's to the days <em>you haven't met yet.</em></h2>
+
+          <div className="sky" aria-hidden="true">
+            {SKY.map(([x, y], i) => (
+              <b key={i}
+                className={`sky-star ${i < hopeIndex || (i === hopeIndex && hopeDone) ? 'lit' : ''} ${i === hopeIndex && !hopeDone ? 'now' : ''}`}
+                style={{ left: `${x}%`, top: `${y}%` }}>{'✦'}</b>
+            ))}
+            <i key={hopeIndex} className="fall" style={{ '--x': `${SKY[hopeIndex][0]}%`, '--y': `${SKY[hopeIndex][1]}%` }} />
           </div>
-          <div className="sparkle-icon big">{['✧', '♡', '☼', '✿'][openCard]}</div>
-          <h3>{compliments[openCard][0]}</h3>
-          <p>{compliments[openCard][1]}</p>
-          <button className="primary" onClick={closeCard}>Keep this {'♡'}</button>
-        </div>
-      </div>}
 
-      <Confetti fireRef={confettiRef} />
-    </section>}
-
-
-    {scene === 'hope' && <section className="scene-content hope-scene">
-      <p className="eyebrow">WISHES FOR YOU</p>
-      <h2>Here's to the days <em>you haven't met yet.</em></h2>
-
-      <div className="sky" aria-hidden="true">
-        {SKY.map(([x, y], i) => (
-          <b key={i}
-            className={`sky-star ${i < hopeIndex || (i === hopeIndex && hopeDone) ? 'lit' : ''} ${i === hopeIndex && !hopeDone ? 'now' : ''}`}
-            style={{ left: `${x}%`, top: `${y}%` }}>{'✦'}</b>
-        ))}
-        <i key={hopeIndex} className="fall" style={{ '--x': `${SKY[hopeIndex][0]}%`, '--y': `${SKY[hopeIndex][1]}%` }} />
-      </div>
-
-      <div className="hope-card sky-card" key={hopeIndex} ref={wishRef} aria-live="polite">
-        <div className="wish-burst" aria-hidden="true">
-          <b className="wish-orb" />
-          <b className="wish-ring" /><b className="wish-ring r2" />
-          {Array.from({ length: 14 }, (_, k) => <i key={k} style={{ '--a': `${k * (360 / 14)}deg`, '--d': `${(k % 3) * 0.08}s` }}>{'✦'}</i>)}
-        </div>
-        <small className="wish-count">WISH {hopeIndex + 1} OF {hopes.length}</small>
-        <p>{hopes[hopeIndex].split(' ').map((w, i) => <span className="word" key={i} style={{ animationDelay: `${2.4 + i * 0.28}s` }}>{w}</span>)}</p>
-      </div>
-
-      <p className="auto-note">{hopeDone ? 'Every wish has arrived ✨' : 'A wish is travelling down from a star…'}</p>
-      {hopeDone && <button className="primary arrive" onClick={next}>A little note, just for you {'♡'}</button>}
-
-      <Confetti fireRef={confettiRef} />
-    </section>}
-
-
-
-    {scene === 'letter' && <section className="scene-content letter-scene">
-      <p className="eyebrow">A NOTE, SEALED WITH A LITTLE STARDUST</p>
-      {letterStage !== 'read' && <>
-        <h2>Something I'd like you to <em>keep.</em></h2>
-        <button className={`envelope ${letterStage === 'opening' ? 'opening' : ''}`} onClick={openLetter} aria-label="Open the birthday letter">
-          <span className="env-back" /><span className="env-paper" /><span className="env-front" />
-          <span className="env-flap" /><span className="env-seal">{'♡'}</span>
-        </button>
-        <p className="subcopy">{letterStage === 'closed' ? 'Tap the envelope to open your note.' : '…'}</p>
-      </>}
-      {letterStage === 'read' && <>
-        <LetterCard />
-        <button className="primary letter-next" onClick={next}>One last little surprise{'…'}</button>
-      </>}
-    </section>}
-
-    {scene === 'finale' && <section className="finale-scene" onPointerDown={e => {
-      if (e.target.closest('button, a, .wish-box, .letter-modal')) return
-      if (launchRef.current) launchRef.current(e.clientX, e.clientY)
-    }}>
-      <Fireworks launchRef={launchRef} />
-      <div className="balloons" aria-hidden="false">
-        {BALLOONS.map((b, i) => !popped[i] && (
-          <button key={i} className="balloon" aria-label="Pop the balloon" onClick={e => popBalloon(i, e)}
-            style={{ left: `${b.l}%`, '--c': b.c, animationDuration: `${b.t}s`, animationDelay: `${-b.d}s` }} />
-        ))}
-      </div>
-      <div className="finale-content">
-        <p className="eyebrow">TONIGHT, THE SKY CELEBRATES YOU</p>
-        <h1><Glow text="Happy Birthday," /><br /><em><Glow text="Uma!" start={1.1} /></em></h1>
-        <p className="finale-copy">May your sky always be this full of light.</p>
-        <div className="wish-box">
-          <h2>A wish for your next chapter {'♡'}</h2>
-          <p>May you always feel loved in the ways that matter, proud of how far you've come, and excited for all the beautiful things still ahead. May this year surprise you with happiness you never had to ask for.</p>
-          <div className="final-blessing">You are worth celebrating {'—'} today, tomorrow, and on all the ordinary days in between.</div>
-          <div className="finale-actions">
-            <button className="primary" onClick={() => setLetterModal(true)}>{'✉'} Read your letter again</button>
-            <button className="ghost" onClick={() => { setScene('welcome'); setLetterStage('closed') }}>{'↺'} Start over</button>
+          <div className="hope-card sky-card" key={hopeIndex} ref={wishRef} aria-live="polite">
+            <div className="wish-burst" aria-hidden="true">
+              <b className="wish-orb" />
+              <b className="wish-ring" /><b className="wish-ring r2" />
+              {Array.from({ length: 14 }, (_, k) => <i key={k} style={{ '--a': `${k * (360 / 14)}deg`, '--d': `${(k % 3) * 0.08}s` }}>{'✦'}</i>)}
+            </div>
+            <small className="wish-count">WISH {hopeIndex + 1} OF {hopes.length}</small>
+            <p>{hopes[hopeIndex].split(' ').map((w, i) => <span className="word" key={i} style={{ animationDelay: `${2.4 + i * 0.28}s` }}>{w}</span>)}</p>
           </div>
-        </div>
-        <p className="end-note">Tap the sky for fireworks {'·'} pop a balloon {'·'} made with a lot of good wishes. {'♡'}</p>
-      </div>
-      {letterModal && <div className="letter-modal" onClick={() => setLetterModal(false)}>
-        <div onClick={e => e.stopPropagation()}><LetterCard onClose={() => setLetterModal(false)} /></div>
-      </div>}
-      <Confetti fireRef={confettiRef} />
-    </section>}
 
-    {scene !== 'welcome' && scene !== 'finale' && <button className="back-scene" onClick={back}>{'←'} Back</button>}
-    {scene !== 'finale' && <div className="progress">{scenes.indexOf(scene) + 1} <span>/</span> 6</div>}
-    </>
-)}
+          <p className="auto-note">{hopeDone ? 'Every wish has arrived ✨' : 'A wish is travelling down from a star…'}</p>
+          {hopeDone && <button className="primary arrive" onClick={next}>A little note, just for you {'♡'}</button>}
+
+          <Confetti fireRef={confettiRef} />
+        </section>}
+
+
+
+        {scene === 'letter' && <section className="scene-content letter-scene">
+          <p className="eyebrow">A NOTE, SEALED WITH A LITTLE STARDUST</p>
+          {letterStage !== 'read' && <>
+            <h2>Something I'd like you to <em>keep.</em></h2>
+            <button className={`envelope ${letterStage === 'opening' ? 'opening' : ''}`} onClick={openLetter} aria-label="Open the birthday letter">
+              <span className="env-back" /><span className="env-paper" /><span className="env-front" />
+              <span className="env-flap" /><span className="env-seal">{'♡'}</span>
+            </button>
+            <p className="subcopy">{letterStage === 'closed' ? 'Tap the envelope to open your note.' : '…'}</p>
+          </>}
+          {letterStage === 'read' && <>
+            <LetterCard />
+            <button className="primary letter-next" onClick={next}>One last little surprise{'…'}</button>
+          </>}
+        </section>}
+
+        {scene === 'finale' && <section className="finale-scene" onPointerDown={e => {
+          if (e.target.closest('button, a, .wish-box, .letter-modal')) return
+          if (launchRef.current) launchRef.current(e.clientX, e.clientY)
+        }}>
+          <Fireworks launchRef={launchRef} />
+          <div className="balloons" aria-hidden="false">
+            {BALLOONS.map((b, i) => !popped[i] && (
+              <button key={i} className="balloon" aria-label="Pop the balloon" onClick={e => popBalloon(i, e)}
+                style={{ left: `${b.l}%`, '--c': b.c, animationDuration: `${b.t}s`, animationDelay: `${-b.d}s` }} />
+            ))}
+          </div>
+          <div className="finale-content">
+            <p className="eyebrow">TONIGHT, THE SKY CELEBRATES YOU</p>
+            <h1><Glow text="Happy Birthday," /><br /><em><Glow text="Uma!" start={1.1} /></em></h1>
+            <p className="finale-copy">May your sky always be this full of light.</p>
+            <div className="wish-box">
+              <h2>A wish for your next chapter {'♡'}</h2>
+<p>You are worth celebrating {'—'} today, tomorrow, and on all the ordinary days in between.</p>
+              
+                            <div className="final-blessing">So scratch your watches, wear your dresses, drive your car, live your life, and laugh your heart out. 😂😂</div>
+
+              <div className="finale-actions">
+                <button className="primary" onClick={() => setLetterModal(true)}>{'✉'} Read your letter again</button>
+                <button className="ghost" onClick={() => { setScene('welcome'); setLetterStage('closed') }}>{'↺'} Start over</button>
+              </div>
+            </div>
+            <p className="end-note">Tap the sky for fireworks {'·'} pop a balloon {'·'} made with a lot of good wishes. {'♡'}</p>
+          </div>
+          {letterModal && <div className="letter-modal" onClick={() => setLetterModal(false)}>
+            <div onClick={e => e.stopPropagation()}><LetterCard onClose={() => setLetterModal(false)} /></div>
+          </div>}
+          <Confetti fireRef={confettiRef} />
+        </section>}
+
+        {scene !== 'welcome' && scene !== 'finale' && <button className="back-scene" onClick={back}>{'←'} Back</button>}
+        {scene !== 'finale' && <div className="progress">{scenes.indexOf(scene) + 1} <span>/</span> 6</div>}
+      </>
+    )}
   </main>
 }
